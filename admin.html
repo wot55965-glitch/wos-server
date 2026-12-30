@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WoS Admin</title>
+<style>body{font:15px sans-serif;background:#14181d;color:#eee;margin:12px}input,button,select{font-size:15px;padding:7px;margin:3px}.u{border-top:1px solid #444;padding:8px 0}</style>
+<h2>World of Steel · панель розробника</h2>
+<form id="in"><input id="e" type="email" placeholder="Email розробника"><input id="p" type="password" placeholder="Пароль"><button>Увійти</button></form>
+<div id="app" hidden>
+ <h3>Новий Press-акаунт</h3><form id="new"><input id="ne" type="email" placeholder="Email"><input id="nn" placeholder="Нік"><input id="np" placeholder="Пароль (від 8)"><button>Створити</button></form>
+ <h3>Гравці</h3><input id="find" placeholder="Пошук"><div id="list"></div>
+</div><b id="msg"></b>
+<script>
+let token = '', users = [];
+const $ = id => document.getElementById(id);
+async function api(method, url, body) {
+ const r = await fetch(url, {method, headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}, body: body && JSON.stringify(body)});
+ const d = await r.json(); if (!r.ok) { $('msg').textContent = d.error; throw d.error; } $('msg').textContent = ''; return d;
+}
+const load = async () => { users = (await api('GET', '/api/admin/users')).users; draw(); };
+function draw() {
+ $('list').textContent = '';
+ for (const u of users.filter(u => (u.email + u.nick).toLowerCase().includes($('find').value.toLowerCase()))) {
+  const d = document.createElement('div'); d.className = 'u';
+  d.textContent = `#${u.id} ${u.nick} · ${u.email} · ${u.role}${u.blocked ? ' · ЗАБЛОКОВАНО' : ''}${u.revoked ? ' · Press відкликано' : ''} `;
+  d.appendChild(document.createElement('br'));
+  const b = (label, action, extra, needPass) => { const x = document.createElement('button'); x.textContent = label; x.onclick = async () => {
+    const body = Object.assign({id: u.id, action}, extra);
+    if (needPass) { body.password = prompt('Новий пароль (від 8 символів)'); if (!body.password) return; } else if (!confirm(label + ': ' + u.email + '?')) return;
+    await api('POST', '/api/admin/action', body); load(); }; d.appendChild(x); };
+  b('Видати Press', 'grant', {}, true);
+  if (u.role === 'press') b('Відкликати Press', 'revoke');
+  b(u.role === 'developer' ? 'Зробити гравцем' : 'Зробити розробником', 'role', {role: u.role === 'developer' ? 'player' : 'developer'});
+  b(u.blocked ? 'Розблокувати' : 'Заблокувати', u.blocked ? 'unblock' : 'block');
+  b('Скинути пароль', 'password', {}, true);
+  $('list').appendChild(d);
+ }
+}
+$('in').onsubmit = async ev => { ev.preventDefault(); token = ''; const d = await api('POST', '/api/login', {email: $('e').value, password: $('p').value}); token = d.token;
+ if (d.user.role !== 'developer') { $('msg').textContent = 'Тільки для розробників'; return; } $('p').value = ''; $('in').hidden = true; $('app').hidden = false; load(); };
+$('new').onsubmit = async ev => { ev.preventDefault(); await api('POST', '/api/admin/press', {email: $('ne').value, nick: $('nn').value, password: $('np').value}); $('new').reset(); load(); };
+$('find').oninput = draw;
+</script>
